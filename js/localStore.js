@@ -18,16 +18,29 @@ function makeId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-// Seed state for the lateness/sickness tracker - counting starts at 1 as
-// of 27 Dec 2026 (a fixed historical starting point, not "today" at
-// whatever point this code happens to run), via one opening incident of
-// unspecified type dated that day. See disciplinary.js for the window/
-// count logic built on top of this.
+// Seed state for the lateness/sickness tracker - counting starts at 1
+// lateness incident as of 27 Dec 2026 (a fixed historical starting
+// point, not "today" at whatever point this code happens to run);
+// sickness starts at 0. See disciplinary.js for the window/count logic
+// built on top of this.
 function defaultDisciplinary() {
   return {
     windowStart: '2026-12-27',
-    incidents: [{ id: makeId(), date: '2026-12-27', type: null }],
+    incidents: [{ id: makeId(), date: '2026-12-27', type: 'late' }],
   };
+}
+
+// Lateness and sickness were originally one combined counter, seeded
+// with an opening incident of unspecified type (type: null) - now that
+// they're tracked separately, data from before the split (loaded fresh,
+// or pasted in via Import) needs that migrated to a real type, or it
+// would silently stop counting toward either limit. It was always a
+// lateness incident - see the README.
+function migrateDisciplinary(disciplinary) {
+  disciplinary.incidents = disciplinary.incidents.map((i) =>
+    i.type == null ? { ...i, type: 'late' } : i
+  );
+  return disciplinary;
 }
 
 function loadData() {
@@ -53,6 +66,7 @@ function loadData() {
   if (!data.disciplinary) {
     data.disciplinary = defaultDisciplinary();
   }
+  migrateDisciplinary(data.disciplinary);
   return data;
 }
 
@@ -173,6 +187,7 @@ function importData(json) {
   if (!parsed.disciplinary) {
     parsed.disciplinary = defaultDisciplinary();
   }
+  migrateDisciplinary(parsed.disciplinary);
   storeData = parsed;
   saveData();
 }

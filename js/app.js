@@ -315,8 +315,16 @@ function openDayModal(date) {
 
   // A reminder only, never a hard block - see the README for why a
   // genuine block on logging overtime would be a bad idea here.
-  const banned = getDisciplinaryStatus().overtimeBanned;
-  $('#overtime-ban-warning').classList.toggle('hidden', !banned);
+  const discStatus = getDisciplinaryStatus();
+  const banReasons = [
+    discStatus.late.band === 'ban' ? `lateness ${discStatus.late.count}/${discStatus.late.threshold}` : null,
+    discStatus.sick.band === 'ban' ? `sickness ${discStatus.sick.count}/${discStatus.sick.threshold}` : null,
+  ].filter(Boolean);
+  const warningEl = $('#overtime-ban-warning');
+  warningEl.classList.toggle('hidden', banReasons.length === 0);
+  if (banReasons.length > 0) {
+    warningEl.textContent = `\u26A0 Overtime ban in effect (${banReasons.join(', ')}) - this is a reminder, not a block: still log it if you've genuinely been told to work it.`;
+  }
 
   try {
     const info = getDayInfo(date);
@@ -494,14 +502,21 @@ const DISCIPLINARY_BAND_BADGE = { ok: 'ok', warning: 'warn', ban: 'danger' };
 const DISCIPLINARY_BAND_LABEL = { ok: 'OK', warning: 'Warning', ban: 'Overtime ban' };
 const INCIDENT_TYPE_LABELS = { late: 'Late', sick: 'Sick' };
 
+function disciplinaryBadge(label, counter) {
+  const badgeClass = DISCIPLINARY_BAND_BADGE[counter.band];
+  const bandLabel = DISCIPLINARY_BAND_LABEL[counter.band];
+  return `<span class="badge ${badgeClass}">${label}: ${counter.count} / ${counter.threshold} &ndash; ${bandLabel}</span>`;
+}
+
 function renderDisciplinaryStatus() {
   const el = $('#disciplinary-status');
   try {
     const status = getDisciplinaryStatus();
-    const badgeClass = DISCIPLINARY_BAND_BADGE[status.band];
-    const label = DISCIPLINARY_BAND_LABEL[status.band];
     el.innerHTML = `
-      <span class="badge ${badgeClass}">${status.count} / ${status.threshold} &ndash; ${label}</span>
+      <div class="row">
+        ${disciplinaryBadge('Late', status.late)}
+        ${disciplinaryBadge('Sick', status.sick)}
+      </div>
       <p class="muted">Window: ${status.windowStart} to ${status.windowEnd}</p>
     `;
     $('#window-start-input').value = status.windowStart;
@@ -515,7 +530,7 @@ function loadIncidentsList() {
   try {
     const status = getDisciplinaryStatus();
     list.innerHTML = status.incidents.map((i) => {
-      const label = i.type ? INCIDENT_TYPE_LABELS[i.type] : 'Unspecified';
+      const label = INCIDENT_TYPE_LABELS[i.type] || 'Unspecified';
       return `
         <div class="card override-row">
           <span>${i.date} - ${label}</span>

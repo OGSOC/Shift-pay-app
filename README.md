@@ -365,30 +365,41 @@ nothing in `js/app.js` hardcodes the role names or cycle length.
 
 ## Lateness & sickness tracker
 
-Settings → **Lateness & sickness** counts incidents (late or sick) in a
-rolling window: 0–1 shows **OK**, 2 shows a **Warning**, and 3 or more
-shows **Overtime ban**. The window is three months long, starting from a
-stored date (seeded at 27 Dec 2026 with one opening incident of
-unspecified type, so the count is accurate from day one) and rolling
-forward automatically in fixed three-month steps as real time passes —
-there's nothing to manually reset, even if the app goes unopened across
-a rollover. The start date has its own "Correct window start" field for
+Settings → **Lateness & sickness** tracks lateness and sickness as two
+separate counters sharing one rolling window:
+
+| | Limit | One below (Warning) | At the limit |
+|---|---|---|---|
+| Lateness | 6 | 5 | **Overtime ban** |
+| Sickness | 3 | 2 | **Overtime ban** |
+
+The shared window is twelve months long, starting from a stored date
+(seeded at 27 Dec 2026 with one opening lateness incident, so the count
+is accurate from day one — sickness starts at 0) and rolling forward
+automatically in fixed twelve-month steps as real time passes — there's
+nothing to manually reset, even if the app goes unopened across a
+rollover. The start date has its own "Correct window start" field for
 fixing it by hand if it's ever wrong; editing it just changes which
-3-month grid the window rolls forward from.
+12-month grid the window rolls forward from.
 
-Logged incidents are listed underneath with a Delete button each,
-including the opening entry if it was logged in error. All of it is
-stored the same way as everything else (this browser's `localStorage`),
-survives reloads, and is included in the Export/Import backup text.
+Logged incidents (each typed Late or Sick) are listed underneath with a
+Delete button each, including the opening entry if it was logged in
+error. All of it is stored the same way as everything else (this
+browser's `localStorage`), survives reloads, and is included in the
+Export/Import backup text. (An earlier version of this tracker counted
+both types together against a single limit, seeded with one incident of
+unspecified type — any install that still has that is migrated
+automatically, treating it as the lateness incident it always was.)
 
-**On reaching the ban (3/3):** the day-edit modal shows a warning above
-the overtime buttons, but the buttons stay fully usable — logging
-overtime is never actually blocked. This was a deliberate choice: this
-app only *records* hours, it doesn't decide whether working them was
-authorized, and a hard block would stop you from logging real overtime
-you were told to work despite the ban, silently losing pay in the
-process. A reminder achieves the actual goal (don't lose track of the
-ban) without that failure mode.
+**On reaching either limit:** the day-edit modal shows a warning above
+the overtime buttons (naming which one - lateness, sickness, or both -
+triggered it), but the buttons stay fully usable — logging overtime is
+never actually blocked. This was a deliberate choice: this app only
+*records* hours, it doesn't decide whether working them was authorized,
+and a hard block would stop you from logging real overtime you were
+told to work despite the ban, silently losing pay in the process. A
+reminder achieves the actual goal (don't lose track of the ban) without
+that failure mode.
 
 ## Extending
 
