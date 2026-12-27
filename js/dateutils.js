@@ -20,3 +20,17 @@ function dateKey(date) {
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
+
+// Adds `n` calendar months to `date`, clamping the day-of-month if the
+// target month is shorter (e.g. 31 Jan + 1 month -> 28/29 Feb, not
+// rolling over to 2/3 Mar). Used by the lateness/sickness tracker's
+// rolling 3-month window.
+function addMonths(date, n) {
+  const d = new Date(date);
+  const day = d.getDate();
+  d.setDate(1); // avoid month-rollover surprises while adding months
+  d.setMonth(d.getMonth() + n);
+  const daysInTarget = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(day, daysInTarget));
+  return d;
+}

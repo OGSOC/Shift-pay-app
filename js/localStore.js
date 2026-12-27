@@ -13,20 +13,47 @@
 
 const STORAGE_KEY = 'shiftPayApp.v1';
 
+function makeId() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+// Seed state for the lateness/sickness tracker - counting starts at 1 as
+// of 27 Dec 2026 (a fixed historical starting point, not "today" at
+// whatever point this code happens to run), via one opening incident of
+// unspecified type dated that day. See disciplinary.js for the window/
+// count logic built on top of this.
+function defaultDisciplinary() {
+  return {
+    windowStart: '2026-12-27',
+    incidents: [{ id: makeId(), date: '2026-12-27', type: null }],
+  };
+}
+
 function loadData() {
+  let data = null;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) data = JSON.parse(raw);
   } catch {
     // Corrupted JSON or inaccessible storage (private browsing, blocked
     // site data, etc) - fall through to fresh defaults below rather than
     // crashing the whole app over it.
   }
-  return {
-    overrides: {}, // 'YYYY-MM-DD' -> { type: 'leave' } | { type: 'shift', shiftType: 'day' | 'night' }
-    hoursOverrides: {}, // 'YYYY-MM-DD' -> { mode: 'times', start, end } | { mode: 'total', hours }
-    paySettings: { hourlyRate: config.defaultHourlyRate, taxCode: config.defaultTaxCode },
-  };
+  if (!data || typeof data !== 'object') {
+    data = {
+      overrides: {}, // 'YYYY-MM-DD' -> { type: 'leave' } | { type: 'shift', shiftType: 'day' | 'night' }
+      hoursOverrides: {}, // 'YYYY-MM-DD' -> { mode: 'times', start, end } | { mode: 'total', hours }
+      paySettings: { hourlyRate: config.defaultHourlyRate, taxCode: config.defaultTaxCode },
+    };
+  }
+  // disciplinary was added after this app already had users with real
+  // data stored - an existing install upgrading to this version needs
+  // the same seed applied retroactively, not just a brand new one.
+  if (!data.disciplinary) {
+    data.disciplinary = defaultDisciplinary();
+  }
+  return data;
 }
 
 function saveData() {
@@ -140,7 +167,31 @@ function importData(json) {
   ) {
     throw new Error("That doesn't look like Shift & Pay data - paste the exact text from Export.");
   }
+  // An export from before the lateness/sickness tracker existed won't
+  // have this - backfill the same seed a fresh/upgraded install gets,
+  // rather than leaving it missing.
+  if (!parsed.disciplinary) {
+    parsed.disciplinary = defaultDisciplinary();
+  }
   storeData = parsed;
+  saveData();
+}
+
+/**
+ * Lateness/sickness incidents and the tracker's window start date - raw
+ * storage only. See disciplinary.js for the derived current-window/count/
+ * status view the UI actually uses, built on top of these.
+ */
+function getDisciplinaryWindowStart() {
+  return storeData.disciplinary.windowStart;
+}
+
+function getAllIncidents() {
+  return storeData.disciplinary.incidents;
+}
+
+function setDisciplinaryWindowStart(dateStr) {
+  storeData.disciplinary.windowStart = dateStr;
   saveData();
 }
 
@@ -242,4 +293,32 @@ function updatePaySettings({ hourlyRate, taxCode } = {}) {
     updates.taxCode = trimmed;
   }
   return setPaySettings(updates);
+}
+
+const INCIDENT_TYPES = ['late', 'sick'];
+
+/** Logs a new lateness/sickness incident. */
+function logIncident({ date, type } = {}) {
+  if (!date || !DATE_RE.test(date)) {
+    throw new Error('date must be YYYY-MM-DD');
+  }
+  if (!INCIDENT_TYPES.includes(type)) {
+    throw new Error(`type must be one of ${INCIDENT_TYPES.join(', ')}`);
+  }
+  storeData.disciplinary.incidents.push({ id: makeId(), date, type });
+  saveData();
+}
+
+/** Deletes a logged incident by id (including the opening entry, if added by mistake). */
+function deleteIncident(id) {
+  storeData.disciplinary.incidents = storeData.disciplinary.incidents.filter((i) => i.id !== id);
+  saveData();
+}
+
+/** Corrects the tracker's window start date (e.g. if 27 Dec 2026 turns out to be wrong). */
+function setWindowStart(dateStr) {
+  if (!dateStr || !DATE_RE.test(dateStr)) {
+    throw new Error('date must be YYYY-MM-DD');
+  }
+  setDisciplinaryWindowStart(dateStr);
 }

@@ -342,6 +342,54 @@ date:
    on-day counter (`day 1/4`, `day 2/4`...) is relative to your actual
    first day, not the block's nominal start.
 
+## Role labels on the shift calendar
+
+The first day of every 4-on rota block shows a small badge (CS / D / Ops)
+below the day number, for whichever role starts that block. The role
+rotates by one position every block — independent of the day/night
+alternation — in the order set by `config.roleCycleOrder`. Overtime
+shifts and annual leave never get a label and never advance the cycle:
+the role is purely a property of the rota's own block grid
+(`getScheduledShiftForDate` in `js/shiftSchedule.js`), worked out before
+any override is applied, so adding overtime on an off day or taking a
+rota day as leave can't shift which role the *next* real block starts as.
+
+`config.roleCycleAnchorBlockStart` is a confirmed block-start date (one
+the rota logic itself computes as day 1 of a 4-on block — checked
+against the code, not assumed) paired with the role it's known to start
+as (`roleCycleOrder[0]`); every other block's role is worked out
+forwards/backwards from there. If the rotation or its order ever
+changes, update `roleCycleOrder` (and, if the change takes effect from a
+particular block onward rather than retroactively, the anchor too) —
+nothing in `js/app.js` hardcodes the role names or cycle length.
+
+## Lateness & sickness tracker
+
+Settings → **Lateness & sickness** counts incidents (late or sick) in a
+rolling window: 0–1 shows **OK**, 2 shows a **Warning**, and 3 or more
+shows **Overtime ban**. The window is three months long, starting from a
+stored date (seeded at 27 Dec 2026 with one opening incident of
+unspecified type, so the count is accurate from day one) and rolling
+forward automatically in fixed three-month steps as real time passes —
+there's nothing to manually reset, even if the app goes unopened across
+a rollover. The start date has its own "Correct window start" field for
+fixing it by hand if it's ever wrong; editing it just changes which
+3-month grid the window rolls forward from.
+
+Logged incidents are listed underneath with a Delete button each,
+including the opening entry if it was logged in error. All of it is
+stored the same way as everything else (this browser's `localStorage`),
+survives reloads, and is included in the Export/Import backup text.
+
+**On reaching the ban (3/3):** the day-edit modal shows a warning above
+the overtime buttons, but the buttons stay fully usable — logging
+overtime is never actually blocked. This was a deliberate choice: this
+app only *records* hours, it doesn't decide whether working them was
+authorized, and a hard block would stop you from logging real overtime
+you were told to work despite the ban, silently losing pay in the
+process. A reminder achieves the actual goal (don't lose track of the
+ban) without that failure mode.
+
 ## Extending
 
 - All the rota/pay config lives in `js/config.js` — edit it directly if

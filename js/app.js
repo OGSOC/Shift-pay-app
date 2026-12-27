@@ -46,7 +46,7 @@ function showView(name) {
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
   $$('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
   if (name === 'today') loadToday();
-  if (name === 'settings') loadOverridesList();
+  if (name === 'settings') { loadOverridesList(); loadDisciplinaryTracker(); }
 }
 
 $$('.nav-btn').forEach((btn) => btn.addEventListener('click', () => showView(btn.dataset.view)));
@@ -124,9 +124,14 @@ function loadShiftCalendar() {
       const todayClass = isToday ? ' today' : '';
       const holidayClass = day?.bankHoliday ? ' bank-holiday' : '';
       const holidayTitle = day?.bankHoliday ? ` title="${day.bankHoliday}"` : '';
+      // Only ever set on an actual rota block's first day (see
+      // getScheduledShiftForDate) - never on overtime or leave, which use
+      // a plain override shift with no `role` of its own.
+      const roleBadge = day?.onShift && day.shift.role ? `<span class="cal-role">${day.shift.role}</span>` : '';
       return `
         <div class="cal-cell ${statusClass}${overtimeClass}${outsideClass}${todayClass}${holidayClass}" data-date="${key}"${holidayTitle}>
           <span class="cal-daynum">${date.getDate()}</span>
+          ${roleBadge}
         </div>
       `;
     });
@@ -308,6 +313,11 @@ function openDayModal(date) {
   resetHoursForm();
   $('#day-modal').classList.remove('hidden');
 
+  // A reminder only, never a hard block - see the README for why a
+  // genuine block on logging overtime would be a bad idea here.
+  const banned = getDisciplinaryStatus().overtimeBanned;
+  $('#overtime-ban-warning').classList.toggle('hidden', !banned);
+
   try {
     const info = getDayInfo(date);
     renderDayModalStatus(info);
@@ -476,6 +486,88 @@ $('#overrides-list').addEventListener('click', (e) => {
   clearOverride(btn.dataset.date);
   loadOverridesList();
   loadToday();
+});
+
+// ---------- lateness / sickness tracker ----------
+
+const DISCIPLINARY_BAND_BADGE = { ok: 'ok', warning: 'warn', ban: 'danger' };
+const DISCIPLINARY_BAND_LABEL = { ok: 'OK', warning: 'Warning', ban: 'Overtime ban' };
+const INCIDENT_TYPE_LABELS = { late: 'Late', sick: 'Sick' };
+
+function renderDisciplinaryStatus() {
+  const el = $('#disciplinary-status');
+  try {
+    const status = getDisciplinaryStatus();
+    const badgeClass = DISCIPLINARY_BAND_BADGE[status.band];
+    const label = DISCIPLINARY_BAND_LABEL[status.band];
+    el.innerHTML = `
+      <span class="badge ${badgeClass}">${status.count} / ${status.threshold} &ndash; ${label}</span>
+      <p class="muted">Window: ${status.windowStart} to ${status.windowEnd}</p>
+    `;
+    $('#window-start-input').value = status.windowStart;
+  } catch (err) {
+    el.textContent = `Could not load tracker: ${err.message}`;
+  }
+}
+
+function loadIncidentsList() {
+  const list = $('#incidents-list');
+  try {
+    const status = getDisciplinaryStatus();
+    list.innerHTML = status.incidents.map((i) => {
+      const label = i.type ? INCIDENT_TYPE_LABELS[i.type] : 'Unspecified';
+      return `
+        <div class="card override-row">
+          <span>${i.date} - ${label}</span>
+          <button class="delete-incident-btn" data-id="${i.id}">Delete</button>
+        </div>
+      `;
+    }).join('') || '<p class="muted">No incidents logged in this window.</p>';
+  } catch (err) {
+    list.textContent = `Could not load incidents: ${err.message}`;
+  }
+}
+
+function loadDisciplinaryTracker() {
+  renderDisciplinaryStatus();
+  loadIncidentsList();
+}
+
+$('#save-window-start').addEventListener('click', () => {
+  const value = $('#window-start-input').value;
+  if (!value) {
+    alert('Pick a date.');
+    return;
+  }
+  try {
+    setWindowStart(value);
+    loadDisciplinaryTracker();
+  } catch (err) {
+    alert(`Could not save window start: ${err.message}`);
+  }
+});
+
+$('#log-incident-btn').addEventListener('click', () => {
+  const date = $('#incident-date').value;
+  const type = $('#incident-type').value;
+  if (!date) {
+    alert('Pick a date.');
+    return;
+  }
+  try {
+    logIncident({ date, type });
+    $('#incident-date').value = '';
+    loadDisciplinaryTracker();
+  } catch (err) {
+    alert(`Could not log incident: ${err.message}`);
+  }
+});
+
+$('#incidents-list').addEventListener('click', (e) => {
+  const btn = e.target.closest('.delete-incident-btn');
+  if (!btn) return;
+  deleteIncident(btn.dataset.id);
+  loadDisciplinaryTracker();
 });
 
 // ---------- backup / restore ----------

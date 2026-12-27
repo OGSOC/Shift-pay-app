@@ -20,6 +20,18 @@ const config = {
   shiftBlockAnchor: '2026-09-11',
   shiftBlockAnchorType: 'night',
 
+  // The starting role rotates by one position every 4-on block (CS -> D
+  // -> Ops -> CS -> ...), independent of the day/night alternation above.
+  // roleCycleAnchorBlockStart is a block start date (one of the dates the
+  // rota logic itself would compute as day 1 of a 4-on block - check
+  // against the rota, don't just pick a date) that's known to be
+  // roleCycleOrder[0]; every other block's role is worked out forwards/
+  // backwards from there, in 4-day-block steps, wrapping through the
+  // cycle. Change roleCycleOrder (or its length) here if the rotation
+  // itself ever changes.
+  roleCycleOrder: ['CS', 'D', 'Ops'],
+  roleCycleAnchorBlockStart: '2026-12-24',
+
   // Seed values for the pay calculator - only used the very first time
   // the app runs on a given device (see localStore.js); after that, the
   // real values live in localStorage and are edited from the app itself

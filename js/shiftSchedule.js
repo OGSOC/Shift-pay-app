@@ -94,6 +94,22 @@ function getBlockForDate(date) {
 }
 
 /**
+ * The starting role (CS / D / Ops / ...) for the 4-on block that starts
+ * on `blockStart`, per config.roleCycleOrder - rotates by one position
+ * every block, independent of the day/night alternation. Only ever
+ * called with an actual rota block-start date (see getScheduledShiftForDate
+ * below), so it has no notion of overtime or leave - those never advance
+ * or otherwise affect this cycle.
+ */
+function getRoleForBlockStart(blockStart) {
+  const anchor = atMidnight(new Date(config.roleCycleAnchorBlockStart));
+  const diffDays = Math.round((atMidnight(blockStart) - anchor) / DAY_MS);
+  const blockOffset = Math.round(diffDays / BLOCK_CYCLE_DAYS);
+  const order = config.roleCycleOrder;
+  return order[mod(blockOffset, order.length)];
+}
+
+/**
  * The office/day/night shift the rota alone would give for this date, as
  * if no manual override existed - an office day, a day shift, a night
  * shift, or null (off day / before the rota starts). Used both by
@@ -120,11 +136,17 @@ function getScheduledShiftForDate(date) {
   const effectiveBlockStart = block.blockStart < shiftStart ? shiftStart : block.blockStart;
   const onDayNumber = Math.round((day - effectiveBlockStart) / DAY_MS) + 1;
 
+  // The starting role is a property of the block itself, not of each day
+  // in it - only attached when `day` IS the block's first day, so the UI
+  // can use its mere presence to decide whether to show the label at all.
+  const role = onDayNumber === 1 ? getRoleForBlockStart(block.blockStart) : null;
+
   if (block.shiftType === 'night') {
     const next = addDays(day, 1);
     return {
       shiftType: 'night',
       onDayNumber,
+      role,
       start: withTime(day, 19, 0),
       end: withTime(next, 7, 0),
       source: 'rota',
@@ -134,6 +156,7 @@ function getScheduledShiftForDate(date) {
   return {
     shiftType: 'day',
     onDayNumber,
+    role,
     start: withTime(day, 7, 0),
     end: withTime(day, 19, 0),
     source: 'rota',

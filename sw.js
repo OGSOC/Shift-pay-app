@@ -13,6 +13,7 @@ const SHELL_FILES = [
   './js/bankHolidays.js',
   './js/ukTax.js',
   './js/localStore.js',
+  './js/disciplinary.js',
   './js/shiftSchedule.js',
   './js/payCalc.js',
   './js/app.js',
