@@ -48,17 +48,19 @@ const BANK_HOLIDAY_RATE_MULTIPLIER = 2;
 // Sums effective hours (override where set, else computed shift hours -
 // leave pays the hours the rota would normally have scheduled, see
 // getHoursForDate) for every date from `start` to `end` inclusive, along
-// with which of those days are paid at BANK_HOLIDAY_RATE_MULTIPLIER x the
-// normal rate (see computeGrossPay below) - hours actually worked on a
-// bank holiday, but NOT leave taken on one: that's still just a normal,
-// single-rate day off, not a reason for double pay. The override, when
-// present, is whatever was actually recorded for that day (e.g. a
-// corrected total after the fact) - the only "actual vs scheduled"
-// distinction this app tracks - so a past month already reflects real
-// hours wherever they were logged, falling back to the scheduled rota
-// for any day that wasn't. Safe to call with start > end (e.g. a future
-// month capped at today): the loop just doesn't run, giving 0 hours / no
-// days, which is the correct "nothing earned yet".
+// with how many of each day's hours are paid at BANK_HOLIDAY_RATE_MULTIPLIER
+// x the normal rate (see computeGrossPay below) - which can be less than
+// the full day, e.g. a night shift that only partly spans into or out of
+// a bank holiday's calendar date (getHoursForDate splits this by actual
+// clock time, not by which date the shift started on). Leave never earns
+// this, even on a bank holiday: that's still just a normal, single-rate
+// day off. The override, when present, is whatever was actually recorded
+// for that day (e.g. a corrected total after the fact) - the only
+// "actual vs scheduled" distinction this app tracks - so a past month
+// already reflects real hours wherever they were logged, falling back to
+// the scheduled rota for any day that wasn't. Safe to call with start >
+// end (e.g. a future month capped at today): the loop just doesn't run,
+// giving 0 hours / no days, which is the correct "nothing earned yet".
 function sumHoursInRange(start, end) {
   let totalHours = 0;
   let bankHolidayHours = 0;
@@ -67,21 +69,24 @@ function sumHoursInRange(start, end) {
     const info = getHoursForDate(d);
     totalHours += info.effectiveHours;
     if (info.effectiveHours > 0) {
-      const paysDoubleRate = Boolean(info.bankHoliday) && !info.isLeave;
-      if (paysDoubleRate) bankHolidayHours += info.effectiveHours;
-      days.push({ date: dateKey(d), hours: round2(info.effectiveHours), bankHoliday: paysDoubleRate });
+      const holidayHours = info.isLeave ? 0 : info.bankHolidayHours;
+      bankHolidayHours += holidayHours;
+      days.push({ date: dateKey(d), hours: round2(info.effectiveHours), bankHolidayHours: round2(holidayHours) });
     }
   }
   return { totalHours, bankHolidayHours, days };
 }
 
 // Gross pay for a set of day entries (as returned by sumHoursInRange):
-// normal hours at hourlyRate, bank holiday hours at double that rate.
+// each day's bankHolidayHours portion at double the hourly rate, the
+// rest of that day's hours at the normal rate - bankHolidayHours is 0
+// for a day with no bank-holiday overlap at all, and can be less than
+// the day's full hours for a night shift that only partly spans one.
 function computeGrossPay(days, hourlyRate) {
-  const pay = days.reduce(
-    (sum, day) => sum + day.hours * hourlyRate * (day.bankHoliday ? BANK_HOLIDAY_RATE_MULTIPLIER : 1),
-    0
-  );
+  const pay = days.reduce((sum, day) => {
+    const normalHours = day.hours - day.bankHolidayHours;
+    return sum + normalHours * hourlyRate + day.bankHolidayHours * hourlyRate * BANK_HOLIDAY_RATE_MULTIPLIER;
+  }, 0);
   return round2(pay);
 }
 

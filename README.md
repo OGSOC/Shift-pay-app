@@ -309,6 +309,21 @@ cards, with a note showing how many hours that applied to. Leave taken on
 a bank holiday is paid as a normal single-rate day (see above), not
 double — double rate is specifically for hours actually worked.
 
+A night shift that crosses midnight into or out of a bank holiday only
+pays double rate for the hours that actually fall on the holiday's own
+calendar date, not the whole shift just because it started (or ended)
+on one. For example, a night shift starting on an ordinary day and
+running 19:00–07:00 into a bank holiday pays single rate for the 19:00
+– midnight portion and double rate for the midnight–07:00 portion on
+the holiday; the same shift starting ON the bank holiday instead pays
+double rate only for the 19:00–midnight portion, since the rest has by
+then rolled into the next, ordinary day. The day-edit modal and pay
+summaries both reflect this split automatically. (The one exception is
+a "Total hours" override with no times recorded — there's nothing to
+split by, so it falls back to whichever calendar day it's logged
+under; use "Exact times" instead for an accurate split across a bank
+holiday boundary.)
+
 `js/bankHolidays.js` computes all 8 standard annual bank holidays (New
 Year's Day, Good Friday, Easter Monday, the three "Monday" bank holidays
 in May/May/August, Christmas Day, Boxing Day) from fixed rules, including

@@ -359,7 +359,12 @@ function renderDayModalStatus(info) {
   const overrideNote = info.hoursOverride
     ? ` - manual override in effect: ${info.effectiveHours}h`
     : '';
-  const payNote = info.bankHoliday ? ` - paid at double rate (${info.bankHoliday})` : '';
+  let payNote = '';
+  if (info.bankHolidayHours > 0) {
+    payNote = info.bankHolidayHours >= info.effectiveHours && info.bankHoliday
+      ? ` - paid at double rate (${info.bankHoliday})`
+      : ` - ${info.bankHolidayHours}h of this shift falls on a bank holiday, paid at double rate`;
+  }
   el.textContent = `${badge.label}${overtimeTag}: ${timeFmt(info.start)}-${timeFmt(info.end)} (${info.computedHours}h computed)${overrideNote}${payNote}`;
 }
 

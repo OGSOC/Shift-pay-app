@@ -217,6 +217,53 @@ function hoursBetweenTimes(startStr, endStr) {
 }
 
 /**
+ * Turns two 'HH:mm' clock times, anchored to `day`, into actual start/end
+ * Date objects - assuming an overnight span (end rolls into the next
+ * calendar day) if end <= start, the same rule hoursBetweenTimes uses.
+ * Needed to work out which portion of an exact-times hours override
+ * falls on a bank holiday, the same way a computed night shift's own
+ * start/end already can (see splitBankHolidayHours below).
+ */
+function timesToRange(day, startStr, endStr) {
+  const [sh, sm] = startStr.split(':').map(Number);
+  const [eh, em] = endStr.split(':').map(Number);
+  const start = withTime(day, sh, sm);
+  let end = withTime(day, eh, em);
+  if (end <= start) end = addDays(end, 1);
+  return { start, end };
+}
+
+/**
+ * How many of the hours in [start, end) actually fall on a UK bank
+ * holiday, split by calendar day - not just whether the shift STARTS on
+ * one. A night shift spans two calendar dates, and only the hours that
+ * occur on whichever of those two is the bank holiday are paid at double
+ * rate (see payCalc.js): e.g. a night shift starting on an ordinary day
+ * and running past midnight into a bank holiday only owes double rate
+ * for the hours after midnight, not the whole shift - and the reverse,
+ * a night shift STARTING on a bank holiday, only owes it for the hours
+ * before midnight, not the hours that have by then rolled into the next,
+ * ordinary day. Walks in day-sized steps so it handles a span of any
+ * length, though in practice a shift here is at most ~13h and crosses at
+ * most one midnight.
+ */
+function splitBankHolidayHours(start, end) {
+  let bankHolidayHours = 0;
+  let cursor = new Date(start);
+  while (cursor < end) {
+    const dayStart = atMidnight(cursor);
+    const nextMidnight = addDays(dayStart, 1);
+    const segmentEnd = nextMidnight < end ? nextMidnight : end;
+    const segmentHours = (segmentEnd.getTime() - cursor.getTime()) / 3600000;
+    if (getBankHolidayName(dayStart)) {
+      bankHolidayHours += segmentHours;
+    }
+    cursor = segmentEnd;
+  }
+  return bankHolidayHours;
+}
+
+/**
  * Working hours for one date, for the pay calculator: computed from the
  * scheduled shift (office/day/night/overtime) by default, or from a
  * manual hours override if one is set for that date (either exact clock
@@ -229,10 +276,19 @@ function hoursBetweenTimes(startStr, endStr) {
  * be paid for. An hours override still takes priority over that, so a
  * partial/half day of leave can still be logged manually.
  *
- * bankHoliday is the England & Wales bank holiday name for this date, or
- * null - the pay calculator (payCalc.js) pays double rate for hours
- * actually worked on one, but not for leave taken on one (that's still
- * just a normal, single-rate day off).
+ * bankHoliday is the England & Wales bank holiday name for THIS calendar
+ * date specifically, or null - shown in the UI, but NOT what pay uses
+ * for a night shift (see bankHolidayHours below), since a night shift's
+ * actual hours can span into a different calendar date than the one
+ * it's keyed under.
+ *
+ * bankHolidayHours is how many of effectiveHours are actually paid at
+ * double rate (payCalc.js) - leave never earns it, an exact-times hours
+ * override is split the same way a computed shift's own start/end is
+ * (see splitBankHolidayHours), and a flat total-hours override - with no
+ * times recorded to split by - falls back to this calendar date's own
+ * bank-holiday status applied to the whole total, same as before this
+ * distinction existed.
  */
 function getHoursForDate(date) {
   const day = atMidnight(date);
@@ -254,7 +310,31 @@ function getHoursForDate(date) {
 
   const effectiveHours = overrideHours != null ? overrideHours : computedHours;
 
-  return { date: day, shift, isLeave, computedHours, override, overrideHours, effectiveHours, bankHoliday: getBankHolidayName(day) };
+  let bankHolidayHours;
+  if (isLeave) {
+    bankHolidayHours = 0;
+  } else if (override?.mode === 'times') {
+    const range = timesToRange(day, override.start, override.end);
+    bankHolidayHours = splitBankHolidayHours(range.start, range.end);
+  } else if (override?.mode === 'total') {
+    bankHolidayHours = getBankHolidayName(day) ? overrideHours : 0;
+  } else if (shift) {
+    bankHolidayHours = splitBankHolidayHours(shift.start, shift.end);
+  } else {
+    bankHolidayHours = 0;
+  }
+
+  return {
+    date: day,
+    shift,
+    isLeave,
+    computedHours,
+    override,
+    overrideHours,
+    effectiveHours,
+    bankHolidayHours,
+    bankHoliday: getBankHolidayName(day),
+  };
 }
 
 /**
@@ -278,5 +358,6 @@ function getDayInfo(dateStr) {
     hoursOverride: info.override,
     effectiveHours: round2(info.effectiveHours),
     bankHoliday: info.bankHoliday,
+    bankHolidayHours: round2(info.bankHolidayHours),
   };
 }
